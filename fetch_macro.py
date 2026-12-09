@@ -57,6 +57,7 @@ def load_existing():
         "macroEvent": False,
         "source_status": {},
         "anomalies": [],
+        "history": [],
     }
 
 
@@ -86,6 +87,31 @@ def safe_float(val, default=0.0):
         return default
 
 
+def clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def compute_temp_score(s):
+    """Compute sensitive 0-100 market temperature score (0=extreme panic cheap, 100=extreme bubble)."""
+    eff_vol = s["turnover"] / 0.58 if s.get("session_type") == "midday" else s["turnover"]
+    val_score = clamp(100.0 - float(s.get("erp", 50.0)), 0.0, 100.0)
+    vol_score = clamp((eff_vol - 0.85) / (2.85 - 0.85) * 100.0, 0.0, 100.0)
+    vix = float(s.get("vix", 18.0))
+    hyg = float(s.get("hyg_20d_chg", 0.0))
+    oas = float(s.get("hy_oas", 3.2))
+    vix_score = clamp((36.0 - vix) / (36.0 - 11.0) * 100.0, 0.0, 100.0)
+    credit_penalty = 0.0
+    if oas >= 4.5:
+        credit_penalty += (oas - 4.5) * 12.0
+    if hyg <= -1.5:
+        credit_penalty += (-1.5 - hyg) * 8.0
+    risk_score = clamp(vix_score - credit_penalty, 0.0, 100.0)
+    pulse_avg = (float(s.get("hs300_chg", 0.0)) + float(s.get("kc50_chg", 0.0))) / 2.0
+    pulse_score = clamp(50.0 + pulse_avg * 10.0, 0.0, 100.0)
+    score = val_score * 0.35 + vol_score * 0.30 + risk_score * 0.25 + pulse_score * 0.10
+    return round(clamp(score, 0.0, 100.0), 1)
+
+
 def fetch_bytes(url, timeout=18, retries=2):
     last_exc = None
     for attempt in range(retries):
@@ -105,7 +131,6 @@ def fetch_text(url, timeout=18, retries=2, encoding="utf-8"):
 
 
 def fetch_eastmoney_snapshot():
-    """Try primary and backup Eastmoney hosts to avoid transient 502 errors."""
     secids = "1.000001,0.399001,1.000300,1.000688,1.518880,1.513040,100.UDI"
     hosts = [
         "https://push2.eastmoney.com",
@@ -148,7 +173,6 @@ def fetch_eastmoney_snapshot():
 
 
 def fetch_tencent_ashare():
-    """Rock-solid fallback for A-share turnover & ETF daily changes via Tencent Finance."""
     codes = "sh000001,sz399001,sh000300,sh000688,sh518880,sh513040"
     url = f"https://qt.gtimg.cn/q={codes}"
     text = fetch_text(url, timeout=15, retries=2, encoding="gbk")
@@ -192,7 +216,6 @@ def _pick_col(row, candidates):
 
 
 def fetch_us_treasury(year):
-    """Primary source for US 3M/2Y/10Y & 10Y TIPS via US Treasury official CSV."""
     out = {}
     dates = []
     nom_url = (
@@ -232,7 +255,6 @@ def fetch_us_treasury(year):
 
 
 def fetch_cboe_vix():
-    """Primary source for VIX via CBOE official CDN CSV."""
     url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
     rows = list(csv.DictReader(io.StringIO(fetch_text(url, timeout=20))))
     for row in reversed(rows):
@@ -243,7 +265,6 @@ def fetch_cboe_vix():
 
 
 def fetch_yahoo_series(symbol, range_str="1mo"):
-    """Fetch recent valid closes from Yahoo Finance chart API (zero-key)."""
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={range_str}&interval=1d"
     data = json.loads(fetch_text(url, timeout=15, retries=2))
     res = data.get("chart", {}).get("result", [])
@@ -254,7 +275,6 @@ def fetch_yahoo_series(symbol, range_str="1mo"):
 
 
 def fetch_stooq_close(symbol):
-    """Fallback single latest close from Stooq CSV."""
     url = f"https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv"
     rows = list(csv.DictReader(io.StringIO(fetch_text(url, timeout=15, retries=1))))
     if rows and rows[0].get("Close") not in (None, "", "N/D"):
@@ -263,7 +283,6 @@ def fetch_stooq_close(symbol):
 
 
 def fetch_fred_recent(series_id, days=60):
-    """Lightweight FRED CSV fetch restricted to recent N days."""
     start = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start}"
     text = fetch_text(url, timeout=20, retries=1)
@@ -278,6 +297,7 @@ def main():
     state = load_existing()
     bjt = datetime.timezone(datetime.timedelta(hours=8))
     now_bjt = datetime.datetime.now(bjt)
+    date_key = now_bjt.strftime("%Y-%m-%d")
     now_str = now_bjt.strftime("%Y-%m-%d %H:%M (BJT)")
     now_iso = now_bjt.isoformat(timespec="seconds")
     session_type, session_label = detect_session(now_bjt)
@@ -287,7 +307,7 @@ def main():
     macro_ok = set()
     macro_dates = []
 
-    # 1. A-share turnover & ETFs: Eastmoney (3 hosts) -> Tencent Finance fallback
+    # 1. A-share turnover & ETFs
     try:
         try:
             cn_data, cn_src = fetch_eastmoney_snapshot()
@@ -308,7 +328,7 @@ def main():
         print(f"[WARN] Both Eastmoney & Tencent failed ({exc})")
         source_status["cn_market"] = {"ok": False, "msg": "A股行情双源暂不可用，已沿用上次有效值"}
 
-    # 2. US Treasury official CSV: US 10Y / 2Y / 3M / 10Y TIPS
+    # 2. US Treasury official CSV
     try:
         tr_data, tr_date = fetch_us_treasury(now_bjt.year)
         if tr_date:
@@ -321,7 +341,7 @@ def main():
     except Exception as exc:
         print(f"[WARN] US Treasury failed ({exc})")
 
-    # 3. CBOE official CDN: VIX
+    # 3. CBOE VIX
     try:
         vix_date, vix_val = fetch_cboe_vix()
         if vix_val is not None and in_bounds("vix", vix_val):
@@ -333,7 +353,7 @@ def main():
     except Exception as exc:
         print(f"[WARN] CBOE VIX failed ({exc})")
 
-    # 4. DXY fallback: Yahoo DX-Y.NYB -> Stooq dx.f
+    # 4. DXY fallback
     if "dxy" not in macro_ok:
         try:
             closes = fetch_yahoo_series("DX-Y.NYB", "5d")
@@ -405,6 +425,24 @@ def main():
     state["session_label"] = session_label
     state["source_status"] = source_status
     state["anomalies"] = anomalies
+
+    # Append/update compact 30-day rolling history for Past-trend analytics
+    history = state.get("history")
+    if not isinstance(history, list):
+        history = []
+    snap = {
+        "date": date_key,
+        "score": compute_temp_score(state),
+        "turnover": state["turnover"],
+        "us10y": state["us10y"],
+        "tips10y": state["tips10y"],
+        "vix": state["vix"],
+        "dxy": state["dxy"],
+        "erp": state["erp"],
+    }
+    history = [h for h in history if h.get("date") != date_key]
+    history.append(snap)
+    state["history"] = history[-30:]
 
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
