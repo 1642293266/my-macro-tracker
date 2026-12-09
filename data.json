@@ -1,17 +1,17 @@
 {
-  "updated_at": "2026-12-09 22:11 (BJT)",
-  "updated_iso": "2026-12-09T22:11:34+08:00",
+  "updated_at": "2026-12-09 22:19 (BJT)",
+  "updated_iso": "2026-12-09T22:19:11+08:00",
   "session_type": "close",
   "session_label": "全天收盘数据",
   "danjuan_raw": 31.91,
   "erp": 68.1,
   "turnover": 1.42,
-  "us10y": 4.98,
-  "tips10y": 2.85,
-  "us2y": 4.8,
-  "us3m": 4.36,
+  "us10y": 5.01,
+  "tips10y": 2.88,
+  "us2y": 4.83,
+  "us3m": 4.37,
   "hy_oas": 3.2,
-  "vix": 17.5,
+  "vix": 21.83,
   "dxy": 124.5,
   "sse_chg": -0.12,
   "hs300_chg": -0.45,
@@ -21,29 +21,26 @@
   "macroEvent": false,
   "source_status": {
     "eastmoney": {
-      "ok": true,
-      "msg": "正常（全天收盘数据）"
+      "ok": false,
+      "msg": "抓取失败：HTTP Error 502: Bad Gateway"
     },
     "fred": {
       "ok": false,
-      "ok_count": 0,
+      "ok_count": 5,
       "total": 7,
-      "latest_date": "",
+      "latest_date": "12/08/2026",
       "failed": [
-        "DGS10",
-        "DFII10",
-        "DGS2",
-        "DGS3MO",
-        "BAMLH0A0HYM2",
-        "VIXCLS",
-        "DTWEXBGS"
+        "hy_oas",
+        "dxy"
       ],
-      "msg": "部分失败（0/7，失败：DGS10,DFII10,DGS2,DGS3MO,BAMLH0A0HYM2,VIXCLS,DTWEXBGS）"
+      "msg": "已同步 5/7（未更新：hy_oas,dxy，已保留上次有效值）"
     },
     "danjuan": {
-      "ok": false,
-      "msg": "页面为动态渲染，已沿用上次有效值（可在周日页手填）"
+      "ok": true,
+      "msg": "慢变量周更（当前沿用 31.91，周日可核对微调）"
     }
   },
-  "anomalies": []
+  "anomalies": [
+    "东方财富行情本次抓取失败，暂沿用上次有效值"
+  ]
 }
