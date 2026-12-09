@@ -1,11 +1,11 @@
 {
-  "updated_at": "等待首次同步",
-  "updated_iso": "",
+  "updated_at": "2026-12-09 22:11 (BJT)",
+  "updated_iso": "2026-12-09T22:11:34+08:00",
   "session_type": "close",
   "session_label": "全天收盘数据",
   "danjuan_raw": 31.91,
   "erp": 68.1,
-  "turnover": 1.5,
+  "turnover": 1.42,
   "us10y": 4.98,
   "tips10y": 2.85,
   "us2y": 4.8,
@@ -13,12 +13,37 @@
   "hy_oas": 3.2,
   "vix": 17.5,
   "dxy": 124.5,
-  "sse_chg": 0.0,
-  "hs300_chg": 0.0,
-  "kc50_chg": 0.0,
-  "etf_gold_chg": 0.0,
-  "etf_hk_chg": 0.0,
+  "sse_chg": -0.12,
+  "hs300_chg": -0.45,
+  "kc50_chg": 1.09,
+  "etf_gold_chg": -0.84,
+  "etf_hk_chg": -0.82,
   "macroEvent": false,
-  "source_status": {},
+  "source_status": {
+    "eastmoney": {
+      "ok": true,
+      "msg": "正常（全天收盘数据）"
+    },
+    "fred": {
+      "ok": false,
+      "ok_count": 0,
+      "total": 7,
+      "latest_date": "",
+      "failed": [
+        "DGS10",
+        "DFII10",
+        "DGS2",
+        "DGS3MO",
+        "BAMLH0A0HYM2",
+        "VIXCLS",
+        "DTWEXBGS"
+      ],
+      "msg": "部分失败（0/7，失败：DGS10,DFII10,DGS2,DGS3MO,BAMLH0A0HYM2,VIXCLS,DTWEXBGS）"
+    },
+    "danjuan": {
+      "ok": false,
+      "msg": "页面为动态渲染，已沿用上次有效值（可在周日页手填）"
+    }
+  },
   "anomalies": []
 }
