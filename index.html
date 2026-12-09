@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>宏观水位自检与策略决策看板</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  body { font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif; background: #F8FAFC; color: #0F172A; }
+  .mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+  .tab-active { background: #0F172A; color: #FFFFFF; }
+  .tab-idle { background: #FFFFFF; color: #475569; border: 1px solid #E2E8F0; }
+  .tab-idle:hover { border-color: #94A3B8; color: #0F172A; }
+  .tip-box { position: relative; display: inline-flex; align-items: center; }
+  .tip-badge { cursor: help; width: 16px; height: 16px; border-radius: 9999px; background: #E2E8F0; color: #475569; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-left: 4px; }
+  .tip-text { display: none; position: absolute; left: 0; top: 22px; z-index: 40; width: 245px; padding: 8px 10px; border-radius: 10px; background: #0F172A; color: #F8FAFC; font-size: 12px; line-height: 1.5; font-weight: 400; box-shadow: 0 8px 20px rgba(15,23,42,0.2); }
+  .tip-box:hover .tip-text, .tip-box:focus-within .tip-text { display: block; }
+</style>
+</head>
+<body class="min-h-screen pb-16">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-5 border-b border-slate-200">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">宏观水位与策略决策看板</h1>
+          <span id="sessionPill" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">检测时段中</span>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1.5">
+          最近同步：<span id="syncTime" class="mono font-semibold text-slate-700">核对中...</span>
+          <span class="mx-1.5 text-slate-300">|</span>
+          <span>工作日 11:35 / 15:15、周日 16:05 (BJT) 自动刷新</span>
+        </p>
+      </div>
+      <nav class="flex flex-wrap gap-2" aria-label="视图切换">
+        <button id="btnTabWeekday" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition tab-active">工作日快查 (15秒)</button>
+        <button id="btnTabSunday" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition tab-idle">周日深度复盘 (3分钟)</button>
+        <button id="btnTabGuide" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition tab-idle">指标提示手册</button>
+      </nav>
+    </header>
+
+    <!-- Data Health & Freshness Verification Bar -->
+    <div id="healthBar" class="mt-4 rounded-2xl p-3.5 sm:p-4 border border-slate-200 bg-white flex flex-col gap-2">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs sm:text-sm">
+          <span id="healthDot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="healthSummary" class="font-bold text-slate-800">正在绕过缓存核对最新数据...</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnRecheckData" class="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">立即重新核对</button>
+          <button id="btnToggleHealthDetail" class="px-2.5 py-1 rounded-lg text-xs text-slate-500 hover:text-slate-900 underline">查看各源明细</button>
+        </div>
+      </div>
+      <div id="healthDetails" class="hidden pt-2 border-t border-slate-100 text-xs text-slate-600 space-y-1.5"></div>
+    </div>
+
+    <!-- ===================== TAB 1: 工作日快查 ===================== -->
+    <section id="viewWeekday" class="mt-5 space-y-6">
+      <!-- Top Regime Banner -->
+      <div id="regimeBanner" class="rounded-2xl p-5 sm:p-6 bg-slate-900 text-white shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="regimeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-500/20 text-blue-200">评估中</span>
+              <span id="middayHintBadge" class="hidden inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400/25 text-amber-200">午盘半日参考（成交额已按58%折算全天，最终以15:15收盘为准）</span>
+              <span id="eventBadge" class="hidden inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-400/25 text-rose-200">48h 重大宏观事件警戒</span>
+            </div>
+            <h2 id="regimeTitle" class="text-xl sm:text-2xl font-bold mt-2">正在读取最新宏观水位...</h2>
+            <p id="regimeSummary" class="text-sm text-slate-300 mt-1.5 leading-relaxed"></p>
+          </div>
+          <div class="shrink-0 flex sm:flex-col gap-2">
+            <button id="btnLogDecision" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold hover:bg-slate-100 transition">记入本地日志</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Multi-Dimension Auto-Fetched Market Radar -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-900">跨市场全维度雷达（自动抓取）</h3>
+          <span class="text-xs text-slate-500">悬停 <span class="font-bold">?</span> 查看指标解读</span>
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- Card 1: A-share turnover -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <div class="flex items-center justify-between text-xs text-slate-500">
+              <span class="tip-box"><span id="labelTurnoverTitle">A股两市成交额</span><span class="tip-badge" tabindex="0">?</span><span class="tip-text">衡量市场情绪冷暖：全天 &lt;1.2万亿为缩量冰点（左侧试探区），1.5–1.8万亿为健康轮动，&gt;2.5万亿防过热追高。午盘时会自动按 58% 占比估算全天量能，避免误判地量。</span></span>
+              <span id="tagTurnover" class="font-bold"></span>
+            </div>
+            <div class="mono text-2xl font-bold text-slate-900 mt-1.5"><span id="dispTurnover">--</span><span class="text-sm font-normal text-slate-500 ml-1">万亿</span></div>
+            <div id="subTurnover" class="text-[11px] text-slate-500 mt-1 mono">沪 <span id="dispSse">--</span> · 科50 <span id="dispKc50">--</span></div>
+          </div>
+
+          <!-- Card 2: Danjuan ERP -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <div class="flex items-center justify-between text-xs text-slate-500">
+              <span class="tip-box">权益性价比分位<span class="tip-badge" tabindex="0">?</span><span class="tip-text">由蛋卷股债性价比自动换算（100 - 原始值）。&gt;65% 偏便宜可逢低吸，&gt;85% 为极度便宜大坑，&lt;30% 需防估值过贵。</span></span>
+              <span id="tagErp" class="font-bold"></span>
+            </div>
+            <div class="mono text-2xl font-bold text-slate-900 mt-1.5"><span id="dispErp">--</span><span class="text-sm font-normal text-slate-500 ml-0.5">%</span></div>
+            <div class="text-[11px] text-slate-500 mt-1 mono">蛋卷原始值 <span id="dispDanjuan">--</span> (越低越便宜)</div>
+          </div>
+
+          <!-- Card 3: US 10Y & TIPS -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <div class="flex items-center justify-between text-xs text-slate-500">
+              <span class="tip-box">美债10Y / 实际利率<span class="tip-badge" tabindex="0">?</span><span class="tip-text">US 10Y 是全球资产定价之锚，&gt;4.8%压制科技估值；10Y TIPS 是黄金的直接天敌，冲高砸金价、回落助金价。</span></span>
+              <span id="tagYield" class="font-bold"></span>
+            </div>
+            <div class="mono text-2xl font-bold text-slate-900 mt-1.5"><span id="dispUs10y">--</span><span class="text-sm font-normal text-slate-500">%</span></div>
+            <div class="text-[11px] text-slate-500 mt-1 mono">TIPS <span id="dispTips">--</span>% · 2Y <span id="dispUs2y">--</span>% · 3M <span id="dispUs3m">--</span>%</div>
+          </div>
+
+          <!-- Card 4: HY OAS & VIX -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <div class="flex items-center justify-between text-xs text-slate-500">
+              <span class="tip-box">华尔街恐慌与信用压力<span class="tip-badge" tabindex="0">?</span><span class="tip-text">HY OAS（高收益债利差）&gt;5% 且 VIX &gt;30 代表华尔街去杠杆与信用危机，往往砸出跨资产“终极黄金坑”。</span></span>
+              <span id="tagStress" class="font-bold"></span>
+            </div>
+            <div class="mono text-2xl font-bold text-slate-900 mt-1.5">OAS <span id="dispOas">--</span><span class="text-sm font-normal text-slate-500">%</span></div>
+            <div class="text-[11px] text-slate-500 mt-1 mono">VIX <span id="dispVix">--</span> · 美元指数 <span id="dispDxy">--</span></div>
+          </div>
+        </div>
+
+        <!-- Secondary ETF Pulse Strip -->
+        <div class="mt-3 bg-white rounded-2xl px-4 py-3 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-slate-700">核心标的日内脉冲（东方财富自动同步）</span>
+          <div class="flex flex-wrap gap-3 mono text-slate-600">
+            <span>沪深300 <strong id="dispHs300">--</strong></span>
+            <span>科创50 <strong id="dispKc50Strip">--</strong></span>
+            <span>黄金ETF <strong id="dispGoldEtf">--</strong></span>
+            <span>港股互联ETF <strong id="dispHkEtf">--</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Intraday 1-Click Override -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">盘中 1 秒快速模拟（按全天成交额预演）</h3>
+          <p class="text-xs text-slate-500 mt-0.5">如果盘中出现急跌缩量或放量暴涨，点一下按钮立刻看四资金池指令怎么变：</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button data-preset-turnover="1.15" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100">地量 (&lt;1.2万亿)</button>
+          <button data-preset-turnover="1.55" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200 hover:bg-slate-200">正常轮动 (1.55万亿)</button>
+          <button data-preset-turnover="2.65" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100">过热 (&gt;2.5万亿)</button>
+          <button id="btnResetSync" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:border-slate-400">恢复自动同步值</button>
+        </div>
+      </div>
+
+      <!-- Four Sanitized Pools Action Matrix -->
+      <div>
+        <h3 class="text-sm font-bold text-slate-900 mb-3">四资金池执行指令（公开脱敏策略版）</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="poolGrid"></div>
+      </div>
+
+      <!-- Weekday 3-Item Quick Checklist -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">工作日 15 秒自检清单（周一至周五）</h3>
+            <p class="text-xs text-slate-500 mt-0.5">打勾即走，不盯盘、不情绪化操作</p>
+          </div>
+          <button id="btnResetWeekdayChk" class="text-xs text-slate-500 hover:text-slate-900 underline">重置今日勾选</button>
+        </div>
+        <div id="weekdayChecklist" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: 周日深度复盘 ===================== -->
+    <section id="viewSunday" class="mt-6 space-y-6 hidden">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200">
+        <h2 class="text-lg font-bold text-slate-900">周日 3 分钟参数校准（每周日晚操作一次）</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">日常工作日全部由后台脚本在 11:35 / 15:15 自动抓数；仅每周日花 2 分钟核对以下 3 项慢变量与下周大事件，定好下周攻守总基调。</p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5">
+          <!-- Danjuan direct input -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between text-xs">
+              <label for="inputDanjuanRaw" class="font-bold text-slate-800">蛋卷股债性价比原始值（免心算）</label>
+              <span id="valErpLabel" class="mono font-bold text-blue-700">--</span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">直接照抄蛋卷页面数字（如 31.91），系统自动换算 `100 - 原始值`。</p>
+            <div class="flex items-center gap-3 mt-3">
+              <input type="number" id="inputDanjuanRaw" min="1" max="99" step="0.01" class="mono w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-bold text-slate-900 bg-white" />
+              <input type="range" id="inputErpSlider" min="0" max="100" step="0.1" class="flex-1" />
+            </div>
+          </div>
+
+          <!-- 48h Major Macro Event Switch -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <label for="inputMacroEvent" class="text-xs font-bold text-slate-800">下周 48 小时重大宏观事件开关</label>
+                <input type="checkbox" id="inputMacroEvent" class="w-4 h-4 accent-slate-900" />
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1.5 leading-relaxed">如果下周有美联储议息（FOMC）、美国 CPI/非农或重磅国内会议，勾选此项：系统会自动提示严禁事件前重仓追高，优先留深档条件单接针。</p>
+            </div>
+          </div>
+
+          <!-- Manual fine-tune overrides (optional) -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 md:col-span-2">
+            <div class="text-xs font-bold text-slate-800 mb-3">压力测试模拟（可选：手动拉动测试极端行情下指令如何切换）</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <label class="block">
+                <span class="text-slate-600">US 10Y (%)</span>
+                <input type="number" id="inputUs10y" step="0.05" class="mono mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-white font-semibold" />
+              </label>
+              <label class="block">
+                <span class="text-slate-600">10Y TIPS (%)</span>
+                <input type="number" id="inputTips" step="0.05" class="mono mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-white font-semibold" />
+              </label>
+              <label class="block">
+                <span class="text-slate-600">HY OAS (%)</span>
+                <input type="number" id="inputOas" step="0.1" class="mono mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-white font-semibold" />
+              </label>
+              <label class="block">
+                <span class="text-slate-600">VIX 恐慌指数</span>
+                <input type="number" id="inputVix" step="0.5" class="mono mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-white font-semibold" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sunday Checklist -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">周日专属投委会复盘清单</h3>
+            <p class="text-xs text-slate-500 mt-0.5">只做结构与仓位体检，不纠结单日涨跌</p>
+          </div>
+          <button id="btnResetSundayChk" class="text-xs text-slate-500 hover:text-slate-900 underline">重置本周勾选</button>
+        </div>
+        <div id="sundayChecklist" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Quick Bookmarks -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200">
+        <h3 class="text-sm font-bold text-slate-900 mb-3">周日复盘常用外部直达书签</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <a href="https://danjuanfunds.com/rn/StocksBonds" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border border-slate-200 hover:border-slate-900 transition block">
+            <p class="font-bold text-slate-900">蛋卷 · 股债性价比</p>
+            <p class="text-slate-500 mt-1">免登录直达，照抄页面数字即可</p>
+          </a>
+          <a href="https://www.cmegroup.com/fedwatch" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border border-slate-200 hover:border-slate-900 transition block">
+            <p class="font-bold text-slate-900">CME FedWatch</p>
+            <p class="text-slate-500 mt-1">查看市场定价的美联储利率概率</p>
+          </a>
+          <a href="https://zh.tradingeconomics.com/united-states/government-bond-yield" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border border-slate-200 hover:border-slate-900 transition block">
+            <p class="font-bold text-slate-900">TradingEconomics 美债表</p>
+            <p class="text-slate-500 mt-1">查看盘中实时美债收益率曲线</p>
+          </a>
+          <a href="https://www.lixinger.com/" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border border-slate-200 hover:border-slate-900 transition block">
+            <p class="font-bold text-slate-900">理杏仁估值</p>
+            <p class="text-slate-500 mt-1">电脑端查宽基与行业 PE/PB 分位</p>
+          </a>
+        </div>
+      </div>
+
+      <!-- Local Decision Log -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-900">本地复盘日志（仅保存在当前浏览器）</h3>
+          <button id="btnClearLog" class="text-xs text-rose-600 hover:text-rose-800 underline">清空日志</button>
+        </div>
+        <div id="decisionLog" class="space-y-2 text-xs text-slate-600">暂无记录，可在“工作日快查”顶部点击“记入本地日志”。</div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 3: 指标提示手册 ===================== -->
+    <section id="viewGuide" class="mt-6 space-y-5 hidden">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200">
+        <h2 class="text-lg font-bold text-slate-900">美债收益率表怎么看？（只盯 4 个核心期限）</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">打开 TradingEconomics 等利率网站时，往往会看到十几个期限，其实日常决策只需盯住下面 4 个指标，其余全部忽略：</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 text-sm">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-slate-900">1. 美国 10 年期国债（US 10Y）— 全球资产定价之锚</p>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">决定美股科技股估值与全球资金成本。高于 <strong>4.8%–5.0%</strong> 时高估值成长股承压，适合保持纪律定投、不追高；回落至 <strong>4.0%</strong> 下方时权益弹性释放。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-slate-900">2. 美国 10 年期通胀保值债券（10Y TIPS）— 黄金的直接对手</p>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">代表扣除通胀后的“真实无风险收益”。黄金不生息，所以 TIPS 飙升（如 &gt;2.5%）会压制金价；一旦 TIPS 见顶拐头向下，往往开启黄金主升浪。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-slate-900">3. 美国 2 年期国债（US 2Y）— 美联储利率风向标</p>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">比美联储嘴上说得更诚实。如果 2Y 收益率大幅低于当前联邦基金利率，说明华尔街正在提前定价降息周期；反之则说明高利率还会持续。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-slate-900">4. 美国 3 个月短债（US 3M）— 短债现金锚与倒挂预警</p>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">直接决定离岸美元短债 ETF 的生息水平。同时观察 <strong>10Y − 3M</strong>：倒挂（负值）预警远期衰退，而“倒挂解除后快速变陡”往往对应短期波动放大。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200">
+        <h2 class="text-lg font-bold text-slate-900">新增的 3 个华尔街领先危机指标怎么用？</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 text-sm">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-slate-900">高收益债信用利差（HY OAS）</p>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">衡量美国垃圾债违约风险。<strong>&lt;3.5%</strong> 风平浪静；<strong>&gt;5.0%</strong> 信用收紧警惕回调；<strong>&gt;7.0%</strong> 往往是流动性踩踏砸出的历史级黄金坑。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-slate-900">恐慌指数（VIX）</p>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">衡量美股期权隐含波动率。<strong>&lt;15</strong> 市场过于自满；<strong>20–30</strong> 剧烈震荡；<strong>&gt;30</strong> 恐慌抛售，适合分批捡带血筹码。</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="font-bold text-slate-900">美元广义指数（DTWEXBGS）</p>
+            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">美元持续单边走强会对港股、有色金属和黄金形成流动性抽水；美元拐头走弱时，新兴市场与大宗商品通常迎来顺风。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const DEFAULTS = {
+    updated_at: '本地默认基线',
+    updated_iso: '',
+    session_type: 'close',
+    session_label: '全天收盘数据',
+    danjuan_raw: 31.91,
+    erp: 68.1,
+    turnover: 1.50,
+    us10y: 4.98,
+    tips10y: 2.85,
+    us2y: 4.80,
+    us3m: 4.36,
+    hy_oas: 3.20,
+    vix: 17.5,
+    dxy: 124.5,
+    sse_chg: 0.0,
+    hs300_chg: 0.0,
+    kc50_chg: 0.0,
+    etf_gold_chg: 0.0,
+    etf_hk_chg: 0.0,
+    macroEvent: false,
+    source_status: {},
+    anomalies: [],
+  };
+
+  let syncedState = { ...DEFAULTS };
+  let state = { ...DEFAULTS };
+  let isSimulated = false;
+
+  const WEEKDAY_ITEMS = [
+    { id: 'wd_1', text: '扫一眼顶部体检条与宏观水位信号：确认数据已刷新且无报错' },
+    { id: 'wd_2', text: '检查 A池/B池 活跃条件单与日内委托：有无成交或即将触发深档' },
+    { id: 'wd_3', text: '若触发多档深跌单，确认盘中 T+0 货币基金弹药是否需手动切现金' },
+  ];
+
+  const SUNDAY_ITEMS = [
+    { id: 'sun_1', text: '核对蛋卷股债性价比原始值（自动换算权益分位）与 HY OAS / VIX 风险温度' },
+    { id: 'sun_2', text: '查看下周财经日历：有美联储议息 / CPI / 非农时打开“48h 重大宏观事件开关”' },
+    { id: 'sun_3', text: '核查贵金属底仓占比与各池条件单有效期，提前一周评估是否延期或调价' },
+    { id: 'sun_4', text: '确认全球宽基纪律定投正常扣款，拒绝因短期波动随意停扣' },
+  ];
+
+  const $ = id => document.getElementById(id);
+
+  function fmtChg(v) {
+    const n = Number(v || 0);
+    return (n > 0 ? '+' : '') + n.toFixed(2) + '%';
+  }
+
+  function chgColor(v) {
+    const n = Number(v || 0);
+    return n > 0 ? 'text-rose-600' : n < 0 ? 'text-emerald-700' : 'text-slate-600';
+  }
+
+  function effectiveTurnover(s) {
+    if (!isSimulated && s.session_type === 'midday') {
+      return Number((Number(s.turnover) / 0.58).toFixed(2));
+    }
+    return Number(s.turnover);
+  }
+
+  function evaluateRegime(s) {
+    const effVol = effectiveTurnover(s);
+    const crisis = s.hy_oas >= 5.0 || s.vix >= 30;
+    const goldenPit = (s.erp >= 70 && effVol <= 1.25) || crisis;
+    const overheat = s.erp <= 30 || effVol >= 2.5;
+    const yieldStress = s.us10y >= 4.8 || s.tips10y >= 2.5;
+
+    if (crisis) {
+      return {
+        badge: 'L4 · 跨市场极端恐慌区',
+        bannerCls: 'bg-emerald-950 text-white',
+        title: '华尔街信用/恐慌飙升，启动分批抄底预案',
+        summary: '高收益债利差或 VIX 进入危机区，市场常出现无差别流动性错杀。严禁恐慌割肉，优先动用 B池货币弹药与 C池离岸防御池分批接优质宽基与核心资产。',
+        pools: [
+          { name: 'A池 · 机动做T与低波池', tag: '左侧分批', color: 'text-emerald-700', body: '等待情绪冰点放量下影线，分批低吸高股息或低位周期标的做波段降本，绝不一把梭哈。' },
+          { name: 'B池 · 条件单与货币弹药池', tag: '释放弹药', color: 'text-emerald-700', body: '深档条件单高概率触发，盘中及时 T+0 卖出货币ETF补足现金，接满后反弹 8%–10% 分批止盈。' },
+          { name: 'C池 · 离岸美元短债防御池', tag: '可启动核武', color: 'text-blue-700', body: '仅在极端流动性踩踏阶段，才考虑分批减持部分高息短债切换至深度折价的核心风险资产。' },
+          { name: 'D池 · 贵金属底仓与全球定投池', tag: '坚持定投', color: 'text-amber-700', body: '流动性危机初期黄金可能被错杀补保证金，切勿割肉；全球宽基定投保持全速甚至适度加倍。' },
+        ]
+      };
+    }
+
+    if (goldenPit) {
+      return {
+        badge: 'L3 · 缩量低估黄金坑',
+        bannerCls: 'bg-emerald-900 text-white',
+        title: '估值便宜且成交缩量，积极等待条件单吃货',
+        summary: '权益性价比处于偏高区间且A股量能缩至地量附近，向下赔率受控。让 B池条件单正常蹲守急跌，A池围绕强支撑位执行波段做T。',
+        pools: [
+          { name: 'A池 · 机动做T与低波池', tag: '逢低做T', color: 'text-emerald-700', body: '贴近前期多重底支撑挂单低吸做T，反抽 20日均线附近果断兑现短线利润，绝不做成死仓。' },
+          { name: 'B池 · 条件单与货币弹药池', tag: '全档待命', color: 'text-emerald-700', body: '保持全档位条件单监控，备好货币ETF T+0 切现金通道，只吃急跌不追红盘。' },
+          { name: 'C池 · 离岸美元短债防御池', tag: '稳吃高息', color: 'text-slate-700', body: '继续持有吃无风险高息，减少频繁交易摩擦损耗，保留作终极防御垫。' },
+          { name: 'D池 · 贵金属底仓与全球定投池', tag: '纪律定投', color: 'text-blue-700', body: '全球宽基按既定频率持续扣款；超配贵金属耐心等反弹至目标区间再分批减重。' },
+        ]
+      };
+    }
+
+    if (overheat) {
+      return {
+        badge: 'L1 · 情绪过热警戒区',
+        bannerCls: 'bg-rose-950 text-white',
+        title: '成交放量过热或估值偏贵，严禁追高、逢高兑现',
+        summary: 'A股量能突破 2.5 万亿或权益分位跌入昂贵区，短线追高盈亏比恶化。把重心切回止盈兑现与现金积累，等待下次回调。',
+        pools: [
+          { name: 'A池 · 机动做T与低波池', tag: '逢高止盈', color: 'text-rose-700', body: '已盈利的做T仓位分批落袋为安，暂停新开追涨仓位，现金回归逆回购或货币工具。' },
+          { name: 'B池 · 条件单与货币弹药池', tag: '收紧买单', color: 'text-rose-700', body: '拉大条件单向下安全边际或暂撤浅档买单，已触发的波段筹码按目标涨幅分批止盈。' },
+          { name: 'C池 · 离岸美元短债防御池', tag: '按兵不动', color: 'text-slate-700', body: '维持高息防守仓位不动，锁住无风险现金流。' },
+          { name: 'D池 · 贵金属底仓与全球定投池', tag: '趁高再平衡', color: 'text-amber-700', body: '若贵金属同步冲高至目标区，果断执行减重计划回收现金；全球宽基维持基础定投。' },
+        ]
+      };
+    }
+
+    return {
+      badge: 'L2 · 常规震荡潜伏期',
+      bannerCls: 'bg-slate-900 text-white',
+      title: yieldStress ? '美债高利率压制震荡，保持猎人潜伏模式' : '市场温和轮动，按既定条件单耐心守株待兔',
+      summary: (s.macroEvent ? '未来48小时存在重大宏观催化，' : '') + (yieldStress
+        ? '美债 10Y 与实际利率仍处高位，盘面易反复洗盘。管住手不追涨，把工作交给深水条件单和纪律定投。'
+        : '当前估值与量能均处中性偏优区间，既无需恐慌也切忌追高，维持波段做T与慢钱定投双线并行。'),
+      pools: [
+        { name: 'A池 · 机动做T与低波池', tag: '贴底挂单', color: 'text-blue-700', body: '仅在标的回踩关键支撑位时挂单做T，赚取明确波段价差后及时兑现，不在半山腰重仓。' },
+        { name: 'B池 · 条件单与货币弹药池', tag: '猎人待命', color: 'text-blue-700', body: '货币ETF日常生息，由分档条件单自动监控急跌机会；触发贵金属短打单后反弹 4%–5% 快出。' },
+        { name: 'C池 · 离岸美元短债防御池', tag: '安心吃息', color: 'text-slate-700', body: '利率高位正是短债高息蜜月期，忽略短期小幅净值波动与除息缺口，省下手续费安心拿息。' },
+        { name: 'D池 · 贵金属底仓与全球定投池', tag: '慢钱复利', color: 'text-emerald-700', body: '全球宽基定投全速推进，趁高利率压制期积累便宜份额；超配贵金属静待反弹减重至健康比例。' },
+      ]
+    };
+  }
+
+  function formatAge(ms) {
+    const mins = Math.max(0, Math.round(ms / 60000));
+    if (mins < 60) return `${mins} 分钟前`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (hrs < 24) return rem ? `${hrs} 小时 ${rem} 分钟前` : `${hrs} 小时前`;
+    return `${Math.floor(hrs / 24)} 天 ${hrs % 24} 小时前`;
+  }
+
+  function renderHealth(fetchOk, fetchErr) {
+    const dot = $('healthDot');
+    const summary = $('healthSummary');
+    const details = $('healthDetails');
+    const bar = $('healthBar');
+
+    if (!fetchOk) {
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+      bar.className = 'mt-4 rounded-2xl p-3.5 sm:p-4 border border-rose-200 bg-rose-50/70 flex flex-col gap-2';
+      summary.textContent = '数据核对失败：无法读取 data.json，当前显示内置默认基线';
+      details.innerHTML = `<p class="text-rose-700">错误原因：${fetchErr || '网络或文件路径异常'}。请确认仓库根目录存在 data.json，或点击“立即重新核对”。</p>`;
+      return;
+    }
+
+    const warnings = [];
+    const ss = syncedState.source_status || {};
+    const anomalies = Array.isArray(syncedState.anomalies) ? syncedState.anomalies : [];
+
+    // 1. Freshness check
+    let ageText = '尚未首次同步';
+    if (!syncedState.updated_iso) {
+      warnings.push('尚未完成首次云端自动抓取（请到 GitHub Actions 手动点一次 Run workflow）');
+    } else {
+      const updatedMs = Date.parse(syncedState.updated_iso);
+      const now = new Date();
+      const nowBjt = new Date(now.getTime() + (now.getTimezoneOffset() + 480) * 60000);
+      if (!Number.isNaN(updatedMs)) {
+        const diffMs = Date.now() - updatedMs;
+        ageText = formatAge(diffMs);
+        const wd = nowBjt.getDay(); // 0=Sun..6=Sat
+        const hm = nowBjt.getHours() * 60 + nowBjt.getMinutes();
+        const updDateStr = syncedState.updated_iso.slice(0, 10);
+        const todayBjtStr = `${nowBjt.getFullYear()}-${String(nowBjt.getMonth() + 1).padStart(2, '0')}-${String(nowBjt.getDate()).padStart(2, '0')}`;
+        if (wd >= 1 && wd <= 5) {
+          if (hm >= 15 * 60 + 45 && (updDateStr !== todayBjtStr || syncedState.session_type === 'midday')) {
+            warnings.push('今日 15:15 收盘数据尚未入库（可能 GitHub 定时排队延迟，可稍等或手动 Run workflow）');
+          } else if (hm >= 12 * 60 + 5 && hm < 15 * 60 + 15 && updDateStr !== todayBjtStr) {
+            warnings.push('今日 11:35 午盘数据尚未入库（仍显示上一交易日数据）');
+          }
+        }
+        if (diffMs > 30 * 3600 * 1000 && wd >= 2 && wd <= 5) {
+          warnings.push(`数据已超过 ${ageText} 未更新，建议检查 GitHub Actions 运行记录`);
+        }
+      }
+    }
+
+    // 2. Source status check
+    if (ss.eastmoney && !ss.eastmoney.ok) warnings.push('东方财富行情抓取失败');
+    if (ss.fred && !ss.fred.ok) warnings.push('美联储 FRED 部分指标抓取失败');
+    anomalies.forEach(a => warnings.push(a));
+
+    const hasError = (ss.eastmoney && !ss.eastmoney.ok) || (ss.fred && ss.fred.ok_count === 0);
+    if (hasError) {
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+      bar.className = 'mt-4 rounded-2xl p-3.5 sm:p-4 border border-rose-200 bg-rose-50/60 flex flex-col gap-2';
+      summary.textContent = `数据核对发现错误（${ageText}）：${warnings[0]}`;
+    } else if (warnings.length > 0) {
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
+      bar.className = 'mt-4 rounded-2xl p-3.5 sm:p-4 border border-amber-200 bg-amber-50/70 flex flex-col gap-2';
+      summary.textContent = `数据核对提醒（${ageText}）：${warnings[0]}`;
+    } else {
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+      bar.className = 'mt-4 rounded-2xl p-3.5 sm:p-4 border border-emerald-200 bg-emerald-50/50 flex flex-col gap-2';
+      summary.textContent = `数据核对通过 · ${syncedState.session_label || '已同步'}（${ageText}），核心数据源无异常`;
+    }
+
+    const lines = [
+      `<div><strong>东方财富（A股量能与ETF）：</strong>${ss.eastmoney ? ss.eastmoney.msg : '待首次同步'}</div>`,
+      `<div><strong>美联储 FRED（美债/VIX/HY OAS/美元）：</strong>${ss.fred ? ss.fred.msg : '待首次同步'}</div>`,
+      `<div><strong>蛋卷股债性价比：</strong>${ss.danjuan ? ss.danjuan.msg : '待首次同步'}</div>`,
+    ];
+    if (warnings.length > 0) {
+      lines.push(`<div class="text-amber-800 pt-1"><strong>核对提示：</strong>${warnings.join('；')}</div>`);
+    }
+    details.innerHTML = lines.join('');
+  }
+
+  function render() {
+    $('syncTime').textContent = state.updated_at || '--';
+
+    // Session pill
+    const pill = $('sessionPill');
+    const isMidday = !isSimulated && state.session_type === 'midday';
+    if (isSimulated) {
+      pill.textContent = '手动模拟中';
+      pill.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800';
+    } else if (isMidday) {
+      pill.textContent = '午盘半日数据';
+      pill.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+    } else if (state.session_type === 'weekend') {
+      pill.textContent = '周末复盘数据';
+      pill.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800';
+    } else {
+      pill.textContent = '全天收盘数据';
+      pill.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+    }
+
+    const effVol = effectiveTurnover(state);
+    $('labelTurnoverTitle').textContent = isMidday ? 'A股午盘半日成交' : 'A股两市成交额';
+    $('dispTurnover').textContent = Number(state.turnover).toFixed(2);
+    if (isMidday) {
+      $('subTurnover').innerHTML = `折算全天约 <strong class="text-amber-700">${effVol.toFixed(2)}万亿</strong> · 沪 <span id="dispSse">${fmtChg(state.sse_chg)}</span>`;
+    } else {
+      $('subTurnover').innerHTML = `沪 <span id="dispSse">${fmtChg(state.sse_chg)}</span> · 科50 <span id="dispKc50">${fmtChg(state.kc50_chg)}</span>`;
+    }
+
+    $('dispHs300').textContent = fmtChg(state.hs300_chg);
+    $('dispHs300').className = chgColor(state.hs300_chg);
+    $('dispKc50Strip').textContent = fmtChg(state.kc50_chg);
+    $('dispKc50Strip').className = chgColor(state.kc50_chg);
+    $('dispGoldEtf').textContent = fmtChg(state.etf_gold_chg);
+    $('dispGoldEtf').className = chgColor(state.etf_gold_chg);
+    $('dispHkEtf').textContent = fmtChg(state.etf_hk_chg);
+    $('dispHkEtf').className = chgColor(state.etf_hk_chg);
+
+    $('dispErp').textContent = Number(state.erp).toFixed(1);
+    $('dispDanjuan').textContent = Number(state.danjuan_raw).toFixed(2);
+    $('dispUs10y').textContent = Number(state.us10y).toFixed(2);
+    $('dispTips').textContent = Number(state.tips10y).toFixed(2);
+    $('dispUs2y').textContent = Number(state.us2y).toFixed(2);
+    $('dispUs3m').textContent = Number(state.us3m).toFixed(2);
+    $('dispOas').textContent = Number(state.hy_oas).toFixed(2);
+    $('dispVix').textContent = Number(state.vix).toFixed(1);
+    $('dispDxy').textContent = Number(state.dxy).toFixed(1);
+
+    // Status tags (turnover uses effective full-day volume to avoid midday false positives)
+    $('tagTurnover').textContent = effVol <= 1.25 ? (isMidday ? '预估缩量' : '缩量冰点') : effVol >= 2.5 ? (isMidday ? '预估放量' : '放量过热') : '常规轮动';
+    $('tagTurnover').className = 'font-bold ' + (effVol <= 1.25 ? 'text-emerald-700' : effVol >= 2.5 ? 'text-rose-700' : 'text-slate-600');
+
+    $('tagErp').textContent = state.erp >= 85 ? '极度便宜' : state.erp >= 65 ? '偏便宜' : state.erp <= 30 ? '偏贵' : '中性';
+    $('tagErp').className = 'font-bold ' + (state.erp >= 65 ? 'text-emerald-700' : state.erp <= 30 ? 'text-rose-700' : 'text-slate-600');
+
+    $('tagYield').textContent = state.us10y >= 4.8 ? '高压压制' : state.us10y <= 4.0 ? '宽松顺风' : '中性震荡';
+    $('tagYield').className = 'font-bold ' + (state.us10y >= 4.8 ? 'text-amber-700' : state.us10y <= 4.0 ? 'text-emerald-700' : 'text-slate-600');
+
+    $('tagStress').textContent = (state.hy_oas >= 5.0 || state.vix >= 30) ? '危机警戒' : (state.hy_oas >= 4.0 || state.vix >= 22) ? '波动升温' : '风平浪静';
+    $('tagStress').className = 'font-bold ' + ((state.hy_oas >= 5.0 || state.vix >= 30) ? 'text-rose-700' : (state.hy_oas >= 4.0 || state.vix >= 22) ? 'text-amber-700' : 'text-emerald-700');
+
+    // Sync Sunday inputs
+    $('inputDanjuanRaw').value = Number(state.danjuan_raw).toFixed(2);
+    $('inputErpSlider').value = Number(state.erp).toFixed(1);
+    $('valErpLabel').textContent = `${Number(state.danjuan_raw).toFixed(2)} → 股分位 ${Number(state.erp).toFixed(1)}%`;
+    $('inputMacroEvent').checked = Boolean(state.macroEvent);
+    $('inputUs10y').value = Number(state.us10y).toFixed(2);
+    $('inputTips').value = Number(state.tips10y).toFixed(2);
+    $('inputOas').value = Number(state.hy_oas).toFixed(2);
+    $('inputVix').value = Number(state.vix).toFixed(1);
+
+    // Regime Banner & Pools
+    const reg = evaluateRegime(state);
+    $('regimeBanner').className = `rounded-2xl p-5 sm:p-6 shadow-sm ${reg.bannerCls}`;
+    $('regimeBadge').textContent = reg.badge;
+    $('middayHintBadge').classList.toggle('hidden', !isMidday);
+    $('eventBadge').classList.toggle('hidden', !state.macroEvent);
+    $('regimeTitle').textContent = reg.title;
+    $('regimeSummary').textContent = reg.summary;
+
+    $('poolGrid').innerHTML = reg.pools.map(p => `
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200">
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-sm font-bold text-slate-900">${p.name}</h4>
+          <span class="text-xs font-bold ${p.color}">${p.tag}</span>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">${p.body}</p>
+      </div>
+    `).join('');
+  }
+
+  function renderChecklist(containerId, items, storageKey) {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    $(containerId).innerHTML = items.map(it => {
+      const checked = Boolean(saved[it.id]);
+      return `
+        <label class="flex items-start gap-2.5 p-2.5 rounded-xl hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
+          <input type="checkbox" data-chk-key="${storageKey}" data-chk-id="${it.id}" ${checked ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-slate-900 shrink-0" />
+          <span class="text-xs sm:text-sm ${checked ? 'line-through text-slate-400' : 'text-slate-700'}">${it.text}</span>
+        </label>`;
+    }).join('');
+  }
+
+  function renderLogs() {
+    const logs = JSON.parse(localStorage.getItem('macro_v3_logs') || '[]');
+    if (!logs.length) {
+      $('decisionLog').innerHTML = '<p class="text-slate-400">暂无记录，可在“工作日快查”顶部点击“记入本地日志”。</p>';
+      return;
+    }
+    $('decisionLog').innerHTML = logs.map(item => `
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+        <div>
+          <span class="font-bold text-slate-900">${item.badge}</span>
+          <span class="text-slate-500 ml-2 mono">量 ${item.turnover}万亿 · 股分位 ${item.erp}% · 10Y ${item.us10y}% · OAS ${item.oas}% · VIX ${item.vix}</span>
+        </div>
+        <span class="mono text-[11px] text-slate-400">${item.time}</span>
+      </div>
+    `).join('');
+  }
+
+  async function loadAndVerifyData() {
+    $('healthSummary').textContent = '正在绕过缓存核对最新数据...';
+    $('healthDot').className = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0 animate-pulse';
+    try {
+      const resp = await fetch('./data.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const d = await resp.json();
+      if (!d || typeof d !== 'object') throw new Error('JSON 格式无效');
+      syncedState = { ...DEFAULTS, ...d };
+      state = { ...syncedState };
+      isSimulated = false;
+      render();
+      renderHealth(true);
+    } catch (err) {
+      render();
+      renderHealth(false, err && err.message ? err.message : '请求失败');
+    }
+  }
+
+  // Tab switching
+  const tabs = [
+    ['btnTabWeekday', 'viewWeekday'],
+    ['btnTabSunday', 'viewSunday'],
+    ['btnTabGuide', 'viewGuide'],
+  ];
+  function switchTab(activeBtnId) {
+    tabs.forEach(([bId, vId]) => {
+      const on = bId === activeBtnId;
+      $(bId).className = `px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${on ? 'tab-active' : 'tab-idle'}`;
+      $(vId).classList.toggle('hidden', !on);
+    });
+  }
+  tabs.forEach(([bId]) => $(bId).addEventListener('click', () => switchTab(bId)));
+  if (new Date().getDay() === 0) switchTab('btnTabSunday');
+
+  // Listeners
+  $('btnRecheckData').addEventListener('click', loadAndVerifyData);
+  $('btnToggleHealthDetail').addEventListener('click', () => {
+    $('healthDetails').classList.toggle('hidden');
+  });
+
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      isSimulated = true;
+      state.turnover = parseFloat(btn.dataset.presetTurnover);
+      render();
+    });
+  });
+
+  $('btnResetSync').addEventListener('click', () => {
+    isSimulated = false;
+    state = { ...syncedState };
+    render();
+  });
+
+  $('inputDanjuanRaw').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isNaN(v) && v >= 0 && v <= 100) {
+      state.danjuan_raw = v;
+      state.erp = Number((100 - v).toFixed(1));
+      render();
+    }
+  });
+
+  $('inputErpSlider').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isNaN(v)) {
+      state.erp = v;
+      state.danjuan_raw = Number((100 - v).toFixed(2));
+      render();
+    }
+  });
+
+  $('inputMacroEvent').addEventListener('change', e => { state.macroEvent = e.target.checked; render(); });
+  $('inputUs10y').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) { state.us10y = v; render(); } });
+  $('inputTips').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) { state.tips10y = v; render(); } });
+  $('inputOas').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) { state.hy_oas = v; render(); } });
+  $('inputVix').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) { state.vix = v; render(); } });
+
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset && el.dataset.chkKey) {
+      const key = el.dataset.chkKey;
+      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      saved[el.dataset.chkId] = el.checked;
+      localStorage.setItem(key, JSON.stringify(saved));
+      renderChecklist('weekdayChecklist', WEEKDAY_ITEMS, 'chk_weekday_v3');
+      renderChecklist('sundayChecklist', SUNDAY_ITEMS, 'chk_sunday_v3');
+    }
+  });
+
+  $('btnResetWeekdayChk').addEventListener('click', () => { localStorage.removeItem('chk_weekday_v3'); renderChecklist('weekdayChecklist', WEEKDAY_ITEMS, 'chk_weekday_v3'); });
+  $('btnResetSundayChk').addEventListener('click', () => { localStorage.removeItem('chk_sunday_v3'); renderChecklist('sundayChecklist', SUNDAY_ITEMS, 'chk_sunday_v3'); });
+
+  $('btnLogDecision').addEventListener('click', () => {
+    const logs = JSON.parse(localStorage.getItem('macro_v3_logs') || '[]');
+    const reg = evaluateRegime(state);
+    logs.unshift({
+      time: new Date().toLocaleString('zh-CN', { hour12: false }),
+      badge: reg.badge,
+      turnover: Number(state.turnover).toFixed(2),
+      erp: Number(state.erp).toFixed(1),
+      us10y: Number(state.us10y).toFixed(2),
+      oas: Number(state.hy_oas).toFixed(2),
+      vix: Number(state.vix).toFixed(1),
+    });
+    localStorage.setItem('macro_v3_logs', JSON.stringify(logs.slice(0, 30)));
+    renderLogs();
+    alert('已记入本地复盘日志（可在“周日深度复盘”底部查看）。');
+  });
+
+  $('btnClearLog').addEventListener('click', () => { localStorage.removeItem('macro_v3_logs'); renderLogs(); });
+
+  // Init
+  renderChecklist('weekdayChecklist', WEEKDAY_ITEMS, 'chk_weekday_v3');
+  renderChecklist('sundayChecklist', SUNDAY_ITEMS, 'chk_sunday_v3');
+  renderLogs();
+  loadAndVerifyData();
+})();
+</script>
+</body>
+</html>
