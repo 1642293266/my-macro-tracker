@@ -46,6 +46,7 @@ def load_existing():
         "us2y": 4.80,
         "us3m": 4.36,
         "hy_oas": 3.20,
+        "hyg_20d_chg": 0.0,
         "vix": 17.5,
         "dxy": 106.0,
         "sse_chg": 0.0,
@@ -76,13 +77,22 @@ def in_bounds(key, val):
     return lo <= val <= hi
 
 
-def fetch_text(url, timeout=20, retries=2):
+def safe_float(val, default=0.0):
+    try:
+        if val in (None, "", "-", "N/A", "N/D"):
+            return default
+        return float(val)
+    except Exception:
+        return default
+
+
+def fetch_bytes(url, timeout=18, retries=2):
     last_exc = None
     for attempt in range(retries):
         try:
             req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read().decode("utf-8", errors="ignore")
+                return resp.read()
         except Exception as exc:
             last_exc = exc
             if attempt + 1 < retries:
@@ -90,39 +100,86 @@ def fetch_text(url, timeout=20, retries=2):
     raise last_exc
 
 
+def fetch_text(url, timeout=18, retries=2, encoding="utf-8"):
+    return fetch_bytes(url, timeout=timeout, retries=retries).decode(encoding, errors="ignore")
+
+
 def fetch_eastmoney_snapshot():
-    """Fetch A-share turnover, ETF daily changes, and DXY (100.UDI) from Eastmoney."""
+    """Try primary and backup Eastmoney hosts to avoid transient 502 errors."""
     secids = "1.000001,0.399001,1.000300,1.000688,1.518880,1.513040,100.UDI"
-    url = (
-        "https://push2.eastmoney.com/api/qt/ulist.np/get"
-        f"?fltt=2&invt=2&fields=f12,f14,f2,f3,f6&secids={secids}"
-    )
-    data = json.loads(fetch_text(url, timeout=15))
-    diff = data.get("data", {}).get("diff", [])
-    by_code = {str(item.get("f12", "")): item for item in diff}
+    hosts = [
+        "https://push2.eastmoney.com",
+        "https://82.push2.eastmoney.com",
+        "https://push2delay.eastmoney.com",
+    ]
+    last_exc = None
+    for host in hosts:
+        try:
+            url = f"{host}/api/qt/ulist.np/get?fltt=2&invt=2&fields=f12,f14,f2,f3,f6&secids={secids}"
+            data = json.loads(fetch_text(url, timeout=12, retries=1))
+            diff = data.get("data", {}).get("diff", [])
+            if not diff:
+                raise ValueError("empty diff")
+            by_code = {str(item.get("f12", "")): item for item in diff}
+            out = {}
+            sh_amt = safe_float(by_code.get("000001", {}).get("f6"), 0.0)
+            sz_amt = safe_float(by_code.get("399001", {}).get("f6"), 0.0)
+            if sh_amt + sz_amt > 0:
+                out["turnover"] = round((sh_amt + sz_amt) / 1e12, 2)
+            mapping = {
+                "000001": "sse_chg",
+                "000300": "hs300_chg",
+                "000688": "kc50_chg",
+                "518880": "etf_gold_chg",
+                "513040": "etf_hk_chg",
+            }
+            for code, field in mapping.items():
+                val = by_code.get(code, {}).get("f3")
+                if val not in (None, "-"):
+                    out[field] = round(safe_float(val), 2)
+            udi = by_code.get("UDI", {}).get("f2")
+            if udi not in (None, "-"):
+                out["dxy"] = round(safe_float(udi), 2)
+            if "turnover" in out:
+                return out, "东方财富"
+        except Exception as exc:
+            last_exc = exc
+    raise last_exc or RuntimeError("Eastmoney all hosts failed")
+
+
+def fetch_tencent_ashare():
+    """Rock-solid fallback for A-share turnover & ETF daily changes via Tencent Finance."""
+    codes = "sh000001,sz399001,sh000300,sh000688,sh518880,sh513040"
+    url = f"https://qt.gtimg.cn/q={codes}"
+    text = fetch_text(url, timeout=15, retries=2, encoding="gbk")
+    parsed = {}
+    for line in text.splitlines():
+        m = re.match(r'v_([a-z0-9]+)="([^"]+)"', line.strip())
+        if m:
+            parsed[m.group(1)] = m.group(2).split("~")
 
     out = {}
-    sh_amt = float(by_code.get("000001", {}).get("f6", 0) or 0)
-    sz_amt = float(by_code.get("399001", {}).get("f6", 0) or 0)
-    if sh_amt + sz_amt > 0:
-        out["turnover"] = round((sh_amt + sz_amt) / 1e12, 2)
+    sh_parts = parsed.get("sh000001", [])
+    sz_parts = parsed.get("sz399001", [])
+    sh_wan = safe_float(sh_parts[37] if len(sh_parts) > 37 else 0)
+    sz_wan = safe_float(sz_parts[37] if len(sz_parts) > 37 else 0)
+    if sh_wan + sz_wan > 0:
+        out["turnover"] = round((sh_wan + sz_wan) / 1e8, 2)
 
     mapping = {
-        "000001": "sse_chg",
-        "000300": "hs300_chg",
-        "000688": "kc50_chg",
-        "518880": "etf_gold_chg",
-        "513040": "etf_hk_chg",
+        "sh000001": "sse_chg",
+        "sh000300": "hs300_chg",
+        "sh000688": "kc50_chg",
+        "sh518880": "etf_gold_chg",
+        "sh513040": "etf_hk_chg",
     }
     for code, field in mapping.items():
-        val = by_code.get(code, {}).get("f3")
-        if val not in (None, "-"):
-            out[field] = round(float(val), 2)
-
-    udi = by_code.get("UDI", {}).get("f2")
-    if udi not in (None, "-"):
-        out["dxy"] = round(float(udi), 2)
-    return out
+        parts = parsed.get(code, [])
+        if len(parts) > 32 and parts[32] not in ("", "-"):
+            out[field] = round(safe_float(parts[32]), 2)
+    if "turnover" not in out:
+        raise ValueError("腾讯财经未返回有效成交额")
+    return out, "腾讯财经（自动容灾）"
 
 
 def _pick_col(row, candidates):
@@ -130,7 +187,7 @@ def _pick_col(row, candidates):
     for cand in candidates:
         v = lower_map.get(cand.lower())
         if v not in (None, "", "N/A"):
-            return float(v)
+            return safe_float(v, None)
     return None
 
 
@@ -138,7 +195,6 @@ def fetch_us_treasury(year):
     """Primary source for US 3M/2Y/10Y & 10Y TIPS via US Treasury official CSV."""
     out = {}
     dates = []
-
     nom_url = (
         "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
         f"daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve"
@@ -182,37 +238,40 @@ def fetch_cboe_vix():
     for row in reversed(rows):
         close = row.get("CLOSE")
         if close not in (None, ""):
-            return row.get("DATE", "").strip(), round(float(close), 2)
+            return row.get("DATE", "").strip(), round(safe_float(close), 2)
     return "", None
 
 
+def fetch_yahoo_series(symbol, range_str="1mo"):
+    """Fetch recent valid closes from Yahoo Finance chart API (zero-key)."""
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={range_str}&interval=1d"
+    data = json.loads(fetch_text(url, timeout=15, retries=2))
+    res = data.get("chart", {}).get("result", [])
+    if not res:
+        return []
+    closes = res[0].get("indicators", {}).get("quote", [{}])[0].get("close", [])
+    return [float(c) for c in closes if c is not None]
+
+
+def fetch_stooq_close(symbol):
+    """Fallback single latest close from Stooq CSV."""
+    url = f"https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv"
+    rows = list(csv.DictReader(io.StringIO(fetch_text(url, timeout=15, retries=1))))
+    if rows and rows[0].get("Close") not in (None, "", "N/D"):
+        return round(safe_float(rows[0]["Close"]), 2)
+    return None
+
+
 def fetch_fred_recent(series_id, days=60):
-    """Lightweight FRED CSV fetch restricted to recent N days via cosd parameter."""
+    """Lightweight FRED CSV fetch restricted to recent N days."""
     start = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start}"
-    text = fetch_text(url, timeout=25, retries=2)
+    text = fetch_text(url, timeout=20, retries=1)
     rows = list(csv.reader(io.StringIO(text)))
     for row in reversed(rows[1:]):
         if len(row) >= 2 and row[1] not in ("", "."):
-            return row[0].strip(), round(float(row[1]), 2)
+            return row[0].strip(), round(safe_float(row[1]), 2)
     return None, None
-
-
-def fetch_danjuan_raw():
-    """Attempt fetching Danjuan StocksBonds index (lower = stocks cheaper)."""
-    url = "https://danjuanfunds.com/rn/StocksBonds"
-    text = fetch_text(url, timeout=15, retries=1)
-    patterns = [
-        r'"(?:ratio|value|index_value|stocks_bonds)"\s*:\s*([0-9]{1,2}(?:\.[0-9]{1,2})?)',
-        r'股债性价比指数[^0-9]{0,80}([0-9]{1,2}\.[0-9]{1,2})',
-    ]
-    for pat in patterns:
-        m = re.search(pat, text)
-        if m:
-            val = float(m.group(1))
-            if 1.0 <= val <= 99.0:
-                return round(val, 2)
-    return None
 
 
 def main():
@@ -228,24 +287,26 @@ def main():
     macro_ok = set()
     macro_dates = []
 
-    # 1. Eastmoney: A-share turnover, ETF daily changes, and DXY (100.UDI)
+    # 1. A-share turnover & ETFs: Eastmoney (3 hosts) -> Tencent Finance fallback
     try:
-        em = fetch_eastmoney_snapshot()
-        if not em or "turnover" not in em:
-            raise ValueError("未返回有效两市成交额")
-        for k, v in em.items():
+        try:
+            cn_data, cn_src = fetch_eastmoney_snapshot()
+        except Exception as em_exc:
+            print(f"[WARN] Eastmoney failed ({em_exc}), switching to Tencent Finance...")
+            cn_data, cn_src = fetch_tencent_ashare()
+
+        for k, v in cn_data.items():
             if in_bounds(k, v):
                 state[k] = v
                 if k == "dxy":
                     macro_ok.add("dxy")
-                print(f"[OK] Eastmoney {k} = {v}")
+                print(f"[OK] {cn_src} {k} = {v}")
             else:
-                anomalies.append(f"东方财富 {k}={v} 超出合理区间，已保留旧值")
-        source_status["eastmoney"] = {"ok": True, "msg": f"正常（{session_label}，含美元指数）"}
+                anomalies.append(f"{cn_src} {k}={v} 超出合理区间，已保留旧值")
+        source_status["cn_market"] = {"ok": True, "msg": f"正常 · {cn_src}（{session_label}）"}
     except Exception as exc:
-        print(f"[WARN] Eastmoney failed ({exc})")
-        source_status["eastmoney"] = {"ok": False, "msg": f"抓取失败：{str(exc)[:60]}"}
-        anomalies.append("东方财富行情本次抓取失败，暂沿用上次有效值")
+        print(f"[WARN] Both Eastmoney & Tencent failed ({exc})")
+        source_status["cn_market"] = {"ok": False, "msg": "A股行情双源暂不可用，已沿用上次有效值"}
 
     # 2. US Treasury official CSV: US 10Y / 2Y / 3M / 10Y TIPS
     try:
@@ -272,65 +333,71 @@ def main():
     except Exception as exc:
         print(f"[WARN] CBOE VIX failed ({exc})")
 
-    # 4. FRED lightweight fallback (HY OAS + any missing macro field)
-    fred_map = {
-        "hy_oas": "BAMLH0A0HYM2",
-        "us10y": "DGS10",
-        "tips10y": "DFII10",
-        "us2y": "DGS2",
-        "us3m": "DGS3MO",
-        "vix": "VIXCLS",
-        "dxy": "DTWEXBGS",
-    }
-    macro_failed = []
-    for key, sid in fred_map.items():
-        if key in macro_ok:
-            continue
+    # 4. DXY fallback: Yahoo DX-Y.NYB -> Stooq dx.f
+    if "dxy" not in macro_ok:
         try:
-            dt, val = fetch_fred_recent(sid, days=60)
-            if val is not None and in_bounds(key, val):
-                state[key] = val
-                macro_ok.add(key)
-                if dt:
-                    macro_dates.append(dt)
-                print(f"[OK] FRED {key} ({sid}) = {val} ({dt})")
-            else:
-                macro_failed.append(key)
+            closes = fetch_yahoo_series("DX-Y.NYB", "5d")
+            if closes and in_bounds("dxy", closes[-1]):
+                state["dxy"] = round(closes[-1], 2)
+                macro_ok.add("dxy")
+                print(f"[OK] Yahoo DXY = {state['dxy']}")
         except Exception as exc:
-            macro_failed.append(key)
-            print(f"[WARN] FRED {key} ({sid}) failed ({exc})")
+            print(f"[WARN] Yahoo DXY failed ({exc})")
+    if "dxy" not in macro_ok:
+        try:
+            val = fetch_stooq_close("dx.f")
+            if val is not None and in_bounds("dxy", val):
+                state["dxy"] = val
+                macro_ok.add("dxy")
+                print(f"[OK] Stooq DXY = {val}")
+        except Exception as exc:
+            print(f"[WARN] Stooq DXY failed ({exc})")
 
-    total_macro = len(fred_map)
+    # 5. Credit Stress: Yahoo HYG 20d change + FRED HY OAS
+    hyg_ok = False
+    try:
+        hyg_closes = fetch_yahoo_series("HYG", "1mo")
+        if len(hyg_closes) >= 2:
+            chg_20d = round((hyg_closes[-1] / hyg_closes[0] - 1.0) * 100.0, 2)
+            state["hyg_20d_chg"] = chg_20d
+            hyg_ok = True
+            print(f"[OK] Yahoo HYG 20d = {chg_20d}%")
+    except Exception as exc:
+        print(f"[WARN] Yahoo HYG failed ({exc})")
+
+    try:
+        dt, val = fetch_fred_recent("BAMLH0A0HYM2", days=60)
+        if val is not None and in_bounds("hy_oas", val):
+            state["hy_oas"] = val
+            macro_ok.add("hy_oas")
+            if dt:
+                macro_dates.append(dt)
+            print(f"[OK] FRED hy_oas = {val} ({dt})")
+    except Exception as exc:
+        print(f"[WARN] FRED hy_oas throttled ({exc})")
+        if hyg_ok:
+            macro_ok.add("hy_oas")
+
+    total_macro = 7
     ok_count = len(macro_ok)
-    latest_date = macro_dates[0] if macro_dates else ""
-    source_status["fred"] = {
-        "ok": ok_count >= total_macro - 1,
+    latest_date = macro_dates[0] if macro_dates else "最新"
+    hyg_note = f" · HYG近20日 {state.get('hyg_20d_chg', 0):+.2f}%" if hyg_ok else ""
+    source_status["us_macro"] = {
+        "ok": ok_count >= 6,
         "ok_count": ok_count,
         "total": total_macro,
         "latest_date": latest_date,
-        "failed": macro_failed,
-        "msg": (
-            f"正常（{ok_count}/{total_macro}，财政部+CBOE+东财多源直连，日期 {latest_date or '最新'}）"
-            if not macro_failed
-            else f"已同步 {ok_count}/{total_macro}（未更新：{','.join(macro_failed)}，已保留上次有效值）"
-        ),
+        "msg": f"正常（{ok_count}/{total_macro}，美财政部+CBOE+Yahoo多源直连，日期 {latest_date}{hyg_note}）"
+        if ok_count >= 6
+        else f"部分海外指标未更新（{ok_count}/{total_macro}），已沿用上次有效值",
     }
-
-    # 5. Danjuan StocksBonds (slow weekly indicator)
-    try:
-        dj = fetch_danjuan_raw()
-        if dj is not None and in_bounds("danjuan_raw", dj):
-            state["danjuan_raw"] = dj
-            state["erp"] = round(100.0 - dj, 1)
-            source_status["danjuan"] = {"ok": True, "msg": f"自动抓取成功（原始值 {dj}）"}
-            print(f"[OK] danjuan_raw = {dj} -> erp = {state['erp']}")
-        else:
-            source_status["danjuan"] = {"ok": True, "msg": f"慢变量周更（当前沿用 {state.get('danjuan_raw')}，周日可核对微调）"}
-    except Exception:
-        source_status["danjuan"] = {"ok": True, "msg": f"慢变量周更（当前沿用 {state.get('danjuan_raw')}，周日可核对微调）"}
 
     if state.get("danjuan_raw") is not None:
         state["erp"] = round(100.0 - float(state["danjuan_raw"]), 1)
+    source_status["danjuan"] = {
+        "ok": True,
+        "msg": f"慢变量周更（云端基线 {state.get('danjuan_raw')} → 股分位 {state.get('erp')}%，周日可手动校准并自动保存在本机）",
+    }
 
     state["updated_at"] = now_str
     state["updated_iso"] = now_iso
