@@ -1,29 +1,29 @@
 {
-  "updated_at": "2026-12-11 08:14 (BJT)",
-  "updated_iso": "2026-12-11T08:14:16+08:00",
-  "session_type": "close",
-  "session_label": "全天收盘数据",
+  "updated_at": "2026-12-11 13:32 (BJT)",
+  "updated_iso": "2026-12-11T13:32:37+08:00",
+  "session_type": "midday",
+  "session_label": "午盘半日数据",
   "danjuan_raw": 31.91,
   "erp": 68.1,
-  "turnover": 1.67,
+  "turnover": 1.16,
   "us10y": 4.93,
   "tips10y": 2.8,
   "us2y": 4.78,
   "us3m": 4.36,
   "hy_oas": 3.2,
   "hyg_20d_chg": -1.81,
-  "vix": 20.73,
-  "dxy": 105.7,
-  "sse_chg": 0.49,
-  "hs300_chg": 0.53,
-  "kc50_chg": 0.44,
-  "etf_gold_chg": 0.71,
-  "etf_hk_chg": 1.37,
+  "vix": 26.23,
+  "dxy": 105.62,
+  "sse_chg": -0.73,
+  "hs300_chg": -0.75,
+  "kc50_chg": -2.94,
+  "etf_gold_chg": -3.23,
+  "etf_hk_chg": 0.0,
   "macroEvent": false,
   "source_status": {
     "cn_market": {
       "ok": true,
-      "msg": "正常 · 腾讯财经（自动容灾）（全天收盘数据）"
+      "msg": "正常 · 东方财富（午盘半日数据）"
     },
     "us_macro": {
       "ok": true,
@@ -61,12 +61,12 @@
     },
     {
       "date": "2026-12-11",
-      "score": 43.6,
-      "turnover": 1.67,
+      "score": 40.7,
+      "turnover": 1.16,
       "us10y": 4.93,
       "tips10y": 2.8,
-      "vix": 20.73,
-      "dxy": 105.7,
+      "vix": 26.23,
+      "dxy": 105.62,
       "erp": 68.1
     }
   ]
