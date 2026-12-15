@@ -1,36 +1,36 @@
 {
-  "updated_at": "2026-12-15 09:24 (BJT)",
-  "updated_iso": "2026-12-15T09:24:06+08:00",
-  "session_type": "close",
-  "session_label": "全天收盘数据",
+  "updated_at": "2026-12-15 11:29 (BJT)",
+  "updated_iso": "2026-12-15T11:29:07+08:00",
+  "session_type": "midday",
+  "session_label": "午盘半日数据",
   "danjuan_raw": 31.91,
   "erp": 68.1,
-  "turnover": 1.49,
+  "turnover": 0.84,
   "us10y": 4.86,
   "tips10y": 2.78,
   "us2y": 4.72,
   "us3m": 4.39,
   "hy_oas": 3.2,
-  "hyg_20d_chg": -0.79,
-  "vix": 23.25,
-  "dxy": 105.96,
-  "sse_chg": 0.1,
-  "hs300_chg": 0.21,
-  "kc50_chg": -1.1,
-  "etf_gold_chg": 1.35,
-  "etf_hk_chg": 1.62,
+  "hyg_20d_chg": -0.82,
+  "vix": 24.61,
+  "dxy": 105.93,
+  "sse_chg": -0.16,
+  "hs300_chg": -0.34,
+  "kc50_chg": 0.59,
+  "etf_gold_chg": -0.16,
+  "etf_hk_chg": -1.2,
   "macroEvent": false,
   "source_status": {
     "cn_market": {
-      "ok": false,
-      "msg": "A股行情双源暂不可用，已沿用上次有效值"
+      "ok": true,
+      "msg": "正常 · 东方财富（午盘半日数据）"
     },
     "us_macro": {
       "ok": true,
       "ok_count": 7,
       "total": 7,
       "latest_date": "12/14/2026",
-      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/14/2026 · HYG近20日 -0.79%）"
+      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/14/2026 · HYG近20日 -0.82%）"
     },
     "danjuan": {
       "ok": true,
@@ -91,12 +91,12 @@
     },
     {
       "date": "2026-12-15",
-      "score": 38.1,
-      "turnover": 1.49,
+      "score": 36.7,
+      "turnover": 0.84,
       "us10y": 4.86,
       "tips10y": 2.78,
-      "vix": 23.25,
-      "dxy": 105.96,
+      "vix": 24.61,
+      "dxy": 105.93,
       "erp": 68.1
     }
   ]
