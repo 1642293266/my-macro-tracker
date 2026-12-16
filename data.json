@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-17 01:03 (BJT)",
-  "updated_iso": "2026-12-17T01:03:07+08:00",
+  "updated_at": "2026-12-17 01:53 (BJT)",
+  "updated_iso": "2026-12-17T01:53:27+08:00",
   "session_type": "close",
   "session_label": "全天收盘数据",
   "danjuan_raw": 31.91,
@@ -11,9 +11,9 @@
   "us2y": 4.67,
   "us3m": 4.39,
   "hy_oas": 3.2,
-  "hyg_20d_chg": -1.05,
+  "hyg_20d_chg": -1.04,
   "vix": 25.4,
-  "dxy": 106.56,
+  "dxy": 106.62,
   "sse_chg": -0.15,
   "hs300_chg": 0.1,
   "kc50_chg": 0.0,
@@ -30,7 +30,7 @@
       "ok_count": 7,
       "total": 7,
       "latest_date": "12/15/2026",
-      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/15/2026 · HYG近20日 -1.05%）"
+      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/15/2026 · HYG近20日 -1.04%）"
     },
     "danjuan": {
       "ok": true,
@@ -116,7 +116,7 @@
       "us10y": 4.84,
       "tips10y": 2.77,
       "vix": 25.4,
-      "dxy": 106.56,
+      "dxy": 106.62,
       "erp": 68.1
     }
   ]
