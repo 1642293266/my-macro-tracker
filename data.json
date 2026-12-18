@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-18 16:06 (BJT)",
-  "updated_iso": "2026-12-18T16:06:01+08:00",
+  "updated_at": "2026-12-18 17:55 (BJT)",
+  "updated_iso": "2026-12-18T17:55:24+08:00",
   "session_type": "close",
   "session_label": "全天收盘数据",
   "danjuan_raw": 31.91,
@@ -23,7 +23,7 @@
   "source_status": {
     "cn_market": {
       "ok": true,
-      "msg": "正常 · 东方财富（全天收盘数据）"
+      "msg": "正常 · 腾讯财经（自动容灾）（全天收盘数据）"
     },
     "us_macro": {
       "ok": true,
