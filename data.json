@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-21 18:58 (BJT)",
-  "updated_iso": "2026-12-21T18:58:22+08:00",
+  "updated_at": "2026-12-21 22:56 (BJT)",
+  "updated_iso": "2026-12-21T22:56:51+08:00",
   "session_type": "close",
   "session_label": "全天收盘数据",
   "danjuan_raw": 31.91,
@@ -11,9 +11,9 @@
   "us2y": 4.81,
   "us3m": 4.42,
   "hy_oas": 3.2,
-  "hyg_20d_chg": -0.64,
+  "hyg_20d_chg": -0.65,
   "vix": 17.39,
-  "dxy": 106.18,
+  "dxy": 106.06,
   "sse_chg": 0.12,
   "hs300_chg": -0.08,
   "kc50_chg": -1.04,
@@ -23,14 +23,14 @@
   "source_status": {
     "cn_market": {
       "ok": true,
-      "msg": "正常 · 腾讯财经（自动容灾）（全天收盘数据）"
+      "msg": "正常 · 东方财富（全天收盘数据）"
     },
     "us_macro": {
       "ok": true,
       "ok_count": 7,
       "total": 7,
       "latest_date": "12/18/2026",
-      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/18/2026 · HYG近20日 -0.64%）"
+      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/18/2026 · HYG近20日 -0.65%）"
     },
     "danjuan": {
       "ok": true,
@@ -146,7 +146,7 @@
       "us10y": 4.98,
       "tips10y": 2.84,
       "vix": 17.39,
-      "dxy": 106.18,
+      "dxy": 106.06,
       "erp": 68.1
     }
   ]
