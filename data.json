@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-22 14:17 (BJT)",
-  "updated_iso": "2026-12-22T14:17:35+08:00",
+  "updated_at": "2026-12-22 14:39 (BJT)",
+  "updated_iso": "2026-12-22T14:39:23+08:00",
   "session_type": "midday",
   "session_label": "午盘半日数据",
   "danjuan_raw": 31.91,
   "erp": 68.1,
-  "turnover": 1.2,
+  "turnover": 1.28,
   "us10y": 5.02,
   "tips10y": 2.87,
   "us2y": 4.86,
@@ -13,12 +13,12 @@
   "hy_oas": 3.2,
   "hyg_20d_chg": -0.47,
   "vix": 17.0,
-  "dxy": 106.28,
-  "sse_chg": -0.54,
-  "hs300_chg": -0.73,
-  "kc50_chg": -2.66,
-  "etf_gold_chg": -1.28,
-  "etf_hk_chg": -1.07,
+  "dxy": 106.32,
+  "sse_chg": -0.73,
+  "hs300_chg": -0.94,
+  "kc50_chg": -3.65,
+  "etf_gold_chg": -1.37,
+  "etf_hk_chg": -1.33,
   "macroEvent": false,
   "source_status": {
     "cn_market": {
@@ -151,12 +151,12 @@
     },
     {
       "date": "2026-12-22",
-      "score": 51.8,
-      "turnover": 1.2,
+      "score": 53.2,
+      "turnover": 1.28,
       "us10y": 5.02,
       "tips10y": 2.87,
       "vix": 17.0,
-      "dxy": 106.28,
+      "dxy": 106.32,
       "erp": 68.1
     }
   ]
