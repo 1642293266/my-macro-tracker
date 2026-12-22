@@ -1,36 +1,36 @@
 {
-  "updated_at": "2026-12-22 00:47 (BJT)",
-  "updated_iso": "2026-12-22T00:47:39+08:00",
-  "session_type": "close",
-  "session_label": "全天收盘数据",
+  "updated_at": "2026-12-22 14:15 (BJT)",
+  "updated_iso": "2026-12-22T14:15:59+08:00",
+  "session_type": "midday",
+  "session_label": "午盘半日数据",
   "danjuan_raw": 31.91,
   "erp": 68.1,
-  "turnover": 1.36,
-  "us10y": 4.98,
-  "tips10y": 2.84,
-  "us2y": 4.81,
-  "us3m": 4.42,
+  "turnover": 1.19,
+  "us10y": 5.02,
+  "tips10y": 2.87,
+  "us2y": 4.86,
+  "us3m": 4.45,
   "hy_oas": 3.2,
-  "hyg_20d_chg": -0.63,
-  "vix": 17.39,
-  "dxy": 106.2,
-  "sse_chg": 0.12,
-  "hs300_chg": -0.08,
-  "kc50_chg": -1.04,
-  "etf_gold_chg": -0.4,
-  "etf_hk_chg": 3.88,
+  "hyg_20d_chg": -0.47,
+  "vix": 17.0,
+  "dxy": 106.26,
+  "sse_chg": -0.51,
+  "hs300_chg": -0.69,
+  "kc50_chg": -2.53,
+  "etf_gold_chg": -1.27,
+  "etf_hk_chg": -1.07,
   "macroEvent": false,
   "source_status": {
     "cn_market": {
       "ok": true,
-      "msg": "正常 · 东方财富（全天收盘数据）"
+      "msg": "正常 · 东方财富（午盘半日数据）"
     },
     "us_macro": {
       "ok": true,
       "ok_count": 7,
       "total": 7,
-      "latest_date": "12/18/2026",
-      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/18/2026 · HYG近20日 -0.63%）"
+      "latest_date": "12/21/2026",
+      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/21/2026 · HYG近20日 -0.47%）"
     },
     "danjuan": {
       "ok": true,
@@ -151,12 +151,12 @@
     },
     {
       "date": "2026-12-22",
-      "score": 41.9,
-      "turnover": 1.36,
-      "us10y": 4.98,
-      "tips10y": 2.84,
-      "vix": 17.39,
-      "dxy": 106.2,
+      "score": 51.6,
+      "turnover": 1.19,
+      "us10y": 5.02,
+      "tips10y": 2.87,
+      "vix": 17.0,
+      "dxy": 106.26,
       "erp": 68.1
     }
   ]
