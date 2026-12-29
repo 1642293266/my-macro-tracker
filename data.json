@@ -1,24 +1,24 @@
 {
-  "updated_at": "2026-12-29 01:39 (BJT)",
-  "updated_iso": "2026-12-29T01:39:11+08:00",
+  "updated_at": "2026-12-29 14:59 (BJT)",
+  "updated_iso": "2026-12-29T14:59:10+08:00",
   "session_type": "close",
   "session_label": "全天收盘数据",
   "danjuan_raw": 31.91,
   "erp": 68.1,
-  "turnover": 1.13,
+  "turnover": 1.15,
   "us10y": 5.04,
   "tips10y": 2.87,
   "us2y": 4.85,
-  "us3m": 4.46,
+  "us3m": 4.5,
   "hy_oas": 3.2,
-  "hyg_20d_chg": -0.42,
-  "vix": 14.82,
-  "dxy": 106.47,
-  "sse_chg": -0.11,
-  "hs300_chg": -0.07,
-  "kc50_chg": -1.83,
-  "etf_gold_chg": -0.47,
-  "etf_hk_chg": -3.29,
+  "hyg_20d_chg": -0.43,
+  "vix": 15.43,
+  "dxy": 106.46,
+  "sse_chg": 0.29,
+  "hs300_chg": 0.34,
+  "kc50_chg": 0.36,
+  "etf_gold_chg": 0.15,
+  "etf_hk_chg": 0.0,
   "macroEvent": false,
   "source_status": {
     "cn_market": {
@@ -29,8 +29,8 @@
       "ok": true,
       "ok_count": 7,
       "total": 7,
-      "latest_date": "12/24/2026",
-      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/24/2026 · HYG近20日 -0.42%）"
+      "latest_date": "12/28/2026",
+      "msg": "正常（7/7，美财政部+CBOE+Yahoo多源直连，日期 12/28/2026 · HYG近20日 -0.43%）"
     },
     "danjuan": {
       "ok": true,
@@ -211,12 +211,12 @@
     },
     {
       "date": "2026-12-29",
-      "score": 40.6,
-      "turnover": 1.13,
+      "score": 41.6,
+      "turnover": 1.15,
       "us10y": 5.04,
       "tips10y": 2.87,
-      "vix": 14.82,
-      "dxy": 106.47,
+      "vix": 15.43,
+      "dxy": 106.46,
       "erp": 68.1
     }
   ]
